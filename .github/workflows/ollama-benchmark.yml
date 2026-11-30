@@ -49,11 +49,11 @@ jobs:
     runs-on: [self-hosted, linux, docker, x64]
     timeout-minutes: 210
     env:
-      STAGE: ${{ inputs.stage }
-      BENCHMARK_MODEL: ${{ inputs.model }
-      BENCHMARK_REPETITIONS: ${{ inputs.repetitions }
-      ARCHIVE_RUN: ${{ inputs.archive }
-      BENCHMARK_COMMIT: ${{ github.sha }
+      STAGE: ${{ inputs.stage }}
+      BENCHMARK_MODEL: ${{ inputs.model }}
+      BENCHMARK_REPETITIONS: ${{ inputs.repetitions }}
+      ARCHIVE_RUN: ${{ inputs.archive }}
+      BENCHMARK_COMMIT: ${{ github.sha }}
     steps:
       - name: Check out the selected revision
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
@@ -103,7 +103,7 @@ jobs:
           fi
 
       - name: Download one model or run the cached benchmark
-        if: ${{ inputs.stage == 'download' || inputs.stage == 'benchmark' }
+        if: ${{ inputs.stage == 'download' || inputs.stage == 'benchmark' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -200,7 +200,7 @@ jobs:
           fi
 
       - name: Recover preserved results of an interrupted run
-        if: ${{ inputs.stage == 'recover' }
+        if: ${{ inputs.stage == 'recover' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -225,7 +225,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: quellenlot-benchmark-${{ github.run_id }-${{ github.run_attempt }
-          path: ${{ runner.temp }/quellenlot-benchmark/
+          name: quellenlot-benchmark-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/quellenlot-benchmark/
           if-no-files-found: warn
           retention-days: 30
