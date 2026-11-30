@@ -1,0 +1,231 @@
+name: Quellenlot Ollama CPU benchmark
+
+# Never auto-start hours of downloads after commits.
+on:
+  workflow_dispatch:
+    inputs:
+      stage:
+        description: First diagnose, then download one model, then benchmark
+        type: choice
+        required: true
+        default: diagnose
+        options:
+          - diagnose
+          - download
+          - benchmark
+          - recover
+      model:
+        description: Model to cache when stage=download
+        type: choice
+        default: gemma4:12b
+        options:
+          - gemma4:12b
+          - ministral-3:14b
+          - gpt-oss:20b
+          - mistral-small3.2:24b
+          - qwen3.8:27b
+      repetitions:
+        description: Full review repetitions (stage=benchmark)
+        type: choice
+        default: "1"
+        options:
+          - "1"
+          - "2"
+          - "3"
+      archive:
+        description: Earlier run ID and attempt for stage=recover (e.g. 12345678-1)
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: quellenlot-ollama-cpu-benchmark
+  cancel-in-progress: false
+
+jobs:
+  benchmark:
+    runs-on: [self-hosted, linux, docker, x64]
+    timeout-minutes: 210
+    env:
+      STAGE: ${{ inputs.stage }
+      BENCHMARK_MODEL: ${{ inputs.model }
+      BENCHMARK_REPETITIONS: ${{ inputs.repetitions }
+      ARCHIVE_RUN: ${{ inputs.archive }
+      BENCHMARK_COMMIT: ${{ github.sha }
+    steps:
+      - name: Check out the selected revision
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Record fast host, Docker and network diagnostics
+        shell: bash
+        run: |
+          set -uo pipefail
+          output="$RUNNER_TEMP/quellenlot-benchmark"
+          mkdir -p "$output"
+          {
+            echo "date_utc=$(date -u --iso-8601=seconds)"
+            echo "run_key=$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+            echo "stage=$STAGE"
+            echo "host=$(hostname)"
+            echo "uptime=$(uptime -p)"
+            echo "--- memory ---"
+            free -h
+            echo "--- disk ---"
+            df -h
+            echo "--- docker ---"
+            docker info --format 'Docker Engine {{.ServerVersion}} / {{.MemTotal}} bytes RAM'
+            echo "--- volumes (never pruned) ---"
+            docker volume ls --format '{{.Name}}' | grep '^quellenlot-' || true
+            echo "--- existing benchmark containers ---"
+            docker ps -a --filter 'name=^quellenlot-benchmark-' --format '{{.Names}} {{.Status}}'
+            echo "--- connectivity ---"
+            for host in api.github.com registry.ollama.ai; do
+              if getent ahostsv4 "$host" | head -n 1; then
+                echo "DNS_OK=$host"
+              else
+                echo "DNS_FAILED=$host"
+              fi
+              curl --head --silent --show-error --location --connect-timeout 8 \
+                --max-time 15 "https://$host" | head -n 3 || true
+            done
+          } 2>&1 | tee "$output/diagnostics.txt"
+          # The diagnose stage has a short, explicit pass/fail criterion.
+          if [ "$STAGE" = diagnose ]; then
+            docker info >/dev/null &&
+              getent ahostsv4 api.github.com >/dev/null &&
+              getent ahostsv4 registry.ollama.ai >/dev/null &&
+              curl -sS -I --connect-timeout 8 --max-time 15 https://api.github.com >/dev/null &&
+              curl -sS -I --connect-timeout 8 --max-time 15 https://registry.ollama.ai >/dev/null
+          fi
+
+      - name: Download one model or run the cached benchmark
+        if: ${{ inputs.stage == 'download' || inputs.stage == 'benchmark' }
+        shell: bash
+        run: |
+          set -euo pipefail
+          output="$RUNNER_TEMP/quellenlot-benchmark"
+          key="$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          container="quellenlot-benchmark-$key"
+          image="ollama/ollama:0.34.0"
+          mkdir -p "$output"
+          # Never start a second CPU-heavy Ollama process on the same Docker engine.
+          existing=$(docker ps --filter 'name=^/quellenlot-benchmark-[0-9]+-[0-9]+$' --format '{{.Names}}')
+          if [ -n "$existing" ]; then
+            echo "An earlier benchmark container is still running: $existing" >&2
+            exit 1
+          fi
+          docker volume create quellenlot-ollama-models >/dev/null
+          docker volume create quellenlot-benchmark-results >/dev/null
+          if [ "$STAGE" = benchmark ]; then
+            # Reuse the Docker build cache; do not rebuild this image for downloads.
+            image="quellenlot-benchmark:local"
+            docker build --tag "$image" --file tools/ci/ollama-benchmark/Dockerfile .
+          fi
+          memory=$(docker info --format '{{.MemTotal}}')
+          limit=$((memory * 85 / 100))
+          cap=$((26 * 1024 * 1024 * 1024))
+          if ((limit > cap)); then limit=$cap; fi
+          if ((limit < 8 * 1024 * 1024 * 1024)); then
+            echo "Insufficient Docker memory for the configured model pool." >&2
+            exit 1
+          fi
+          cleanup() {
+            set +e
+            if docker inspect "$container" >/dev/null 2>&1; then
+              docker cp "$container:/archive/$key/." "$output/" || true
+              docker logs --tail 200 "$container" > "$output/ollama-server.log" 2>&1 || true
+              docker rm -f "$container" >/dev/null 2>&1 || true
+            fi
+          }
+          trap cleanup EXIT
+          docker run -d --init --name "$container" --memory "$limit" --memory-swap "$limit" \
+            --mount type=volume,source=quellenlot-ollama-models,target=/ollama-models \
+            --mount type=volume,source=quellenlot-benchmark-results,target=/archive \
+            -e OLLAMA_MODELS=/ollama-models \
+            -e OLLAMA_NO_CLOUD=1 -e OLLAMA_NUM_PARALLEL=1 -e OLLAMA_MAX_LOADED_MODELS=1 \
+            -e OLLAMA_LLM_LIBRARY=cpu -e NVIDIA_VISIBLE_DEVICES=void \
+            -e OLLAMA_HOST=127.0.0.1:11434 \
+            -e BENCHMARK_MODEL -e BENCHMARK_REPETITIONS -e BENCHMARK_COMMIT \
+            -e BENCHMARK_MEMORY_BYTES="$limit" -e RUN_KEY="$key" \
+            --entrypoint /bin/bash "$image" -lc 'exec ollama serve'
+          ready=0
+          for i in $(seq 1 30); do
+            if docker exec "$container" ollama list >/dev/null 2>&1; then
+              ready=1
+              break
+            fi
+            sleep 1
+          done
+          if [ "$ready" != 1 ]; then
+            echo "Ollama server did not start" >&2
+            exit 1
+          fi
+          docker exec "$container" bash -lc 'mkdir -p "/archive/$RUN_KEY"'
+          if [ "$STAGE" = download ]; then
+            # Interrupted pulls retain partial model blobs in the permanent named volume.
+            docker exec "$container" bash -lc '
+              set -euo pipefail
+              timeout --signal=INT --kill-after=30s 55m ollama pull "$BENCHMARK_MODEL" \
+                2>&1 | tee "/archive/$RUN_KEY/pull.log"
+              ollama show "$BENCHMARK_MODEL" > "/archive/$RUN_KEY/model.txt"
+            '
+          else
+            # Fail fast before starting CPU inference if any required weight is missing.
+            docker exec "$container" bash -lc '
+              set -euo pipefail
+              mapfile -t models < <(python -c "import tomllib; print(\"\n\".join(m[\"model\"] for m in tomllib.load(open(\"config.example.toml\", \"rb\"))[\"models\"]))")
+              missing=0
+              for model in "${{models[@]}"; do
+                if ! ollama show "$model" >/dev/null 2>&1; then
+                  echo "MISSING: $model — run stage=download for this model"
+                  missing=1
+                fi
+              done
+              if [ "$missing" != 0 ]; then exit 2; fi
+              ln -s "/archive/$RUN_KEY" /results
+              cp benchmark/tankrabatt.json /results/fixture.json
+              timeout --signal=INT --kill-after=30s 170m python benchmark/run.py "$BENCHMARK_REPETITIONS"
+              if [ -s /results/requests.json ]; then
+                python benchmark/plot.py
+                /usr/bin/python3 -m cairosvg /results/quellenlot-benchmark.svg \
+                  --scale 1.5 --output /results/quellenlot-benchmark.png
+                /usr/bin/python3 -m cairosvg /results/quellenlot-benchmark.svg \
+                  --output /results/quellenlot-benchmark.pdf
+              fi
+            '
+          fi
+
+      - name: Recover preserved results of an interrupted run
+        if: ${{ inputs.stage == 'recover' }
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ ! "$ARCHIVE_RUN" =~ ^[0-9]+-[0-9]+$ ]]; then
+            echo "Set archive to the earlier GITHUB_RUN_ID-GITHUB_RUN_ATTEMPT." >&2
+            exit 1
+          fi
+          output="$RUNNER_TEMP/quellenlot-benchmark"
+          mkdir -p "$output"
+          docker volume inspect quellenlot-benchmark-results >/dev/null
+          docker run --rm --entrypoint /bin/bash \
+            --mount type=volume,source=quellenlot-benchmark-results,target=/archive,readonly \
+            --mount type=bind,source="$output",target=/out \
+            -e ARCHIVE_RUN \
+            ollama/ollama:0.34.0 -lc '
+              set -e
+              test -d "/archive/$ARCHIVE_RUN"
+              cp -a "/archive/$ARCHIVE_RUN/." /out/
+            '
+
+      - name: Upload diagnostics and available results
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: quellenlot-benchmark-${{ github.run_id }-${{ github.run_attempt }
+          path: ${{ runner.temp }/quellenlot-benchmark/
+          if-no-files-found: warn
+          retention-days: 30
