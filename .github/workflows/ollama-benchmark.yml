@@ -153,11 +153,13 @@ jobs:
             -e BENCHMARK_MEMORY_BYTES="$limit" -e RUN_KEY="$key" \
             --entrypoint /bin/bash "$image" -lc 'exec ollama serve'
           ready=0
-          for i in $(seq 1 30); do
+          attempt=0
+          while (( attempt < 30 )); do
             if docker exec "$container" ollama list >/dev/null 2>&1; then
               ready=1
               break
             fi
+            attempt=$((attempt + 1))
             sleep 1
           done
           if [ "$ready" != 1 ]; then
