@@ -230,9 +230,14 @@ A completed local run now stores one observation per Ollama call in `model_calls
 
 ### CPU benchmark on the self-hosted Docker runner
 
-The [dedicated benchmark workflow](https://github.com/fragilepeach/quellenlot/blob/codex/self-hosted-ollama-benchmark/.github/workflows/ollama-benchmark.yml) runs only on a self-hosted Linux x64 runner with the `docker` label. The benchmark uses three serial repetitions of a fixed Tankrabatt claim and comparison snapshots. The Docker volume `quellenlot-ollama-models` keeps model weights across runs; only missing models are pulled.
+The [CPU benchmark workflow](.github/workflows/ollama-benchmark.yml) runs only on a self-hosted Linux x64 runner with the `docker` label. **It does not start on pushes.** Instead, manually run its stages in order:
 
-Open the [benchmark workflow runs](https://github.com/fragilepeach/quellenlot/actions/workflows/ollama-benchmark.yml) for execution status and the `quellenlot-ollama-benchmark` artifact. It contains plots, per-request timings and sampled Ollama process RAM, and saved reports when the requests complete. This fixed-claim benchmark measures runtime and response validation. Use the annotated evaluation below for agreement with reference judgments.
+1. `diagnose`: short host, Docker, DNS and HTTPS preflight; upload `diagnostics.txt`.
+2. `download`: cache **one Ollama model at a time** in the durable `quellenlot-ollama-models` Docker volume. Repeat for the five configured models.
+3. `benchmark`: run one fixed Tankrabatt review using the already-cached weights. No model downloads occur at this stage. Request results are checkpointed after each model call, and SVG/PNG/PDF plots are generated when enough data are available.
+4. `recover`: if a runner disconnects, retrieve surviving files from the durable `quellenlot-benchmark-results` Docker volume by entering the interrupted run ID and attempt. This does not recover old jobs from the former workflow.
+
+**Do not retry the historical all-in-one job.** Earlier runs experienced network timeouts and runner interruptions without finished artifact uploads. The staged workflow reduces repeated work and improves diagnosis, but does not itself fix Fedora suspend, DNS connectivity, Docker daemon crashes, or a hardware failure. [Detailed diagnostic procedure and recovery instructions](docs/benchmark.md).
 
 ### Common setup issues
 
