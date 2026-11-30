@@ -188,7 +188,8 @@ jobs:
               if [ "$missing" != 0 ]; then exit 2; fi
               ln -s "/archive/$RUN_KEY" /results
               cp benchmark/tankrabatt.json /results/fixture.json
-              timeout --signal=INT --kill-after=30s 170m python benchmark/run.py "$BENCHMARK_REPETITIONS"
+              status=0
+              timeout --signal=INT --kill-after=30s 170m python benchmark/run.py "$BENCHMARK_REPETITIONS" || status=$?
               if [ -s /results/requests.json ]; then
                 python benchmark/plot.py
                 /usr/bin/python3 -m cairosvg /results/quellenlot-benchmark.svg \
@@ -196,6 +197,7 @@ jobs:
                 /usr/bin/python3 -m cairosvg /results/quellenlot-benchmark.svg \
                   --output /results/quellenlot-benchmark.pdf
               fi
+              exit "$status"
             '
           fi
 
@@ -211,15 +213,14 @@ jobs:
           output="$RUNNER_TEMP/quellenlot-benchmark"
           mkdir -p "$output"
           docker volume inspect quellenlot-benchmark-results >/dev/null
-          docker run --rm --entrypoint /bin/bash \
+          temp="quellenlot-recover-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          trap 'docker rm -f "$temp" >/dev/null 2>&1 || true' EXIT
+          # docker cp works even when the runner itself is containerized: a
+          # host bind mount of RUNNER_TEMP would refer to the wrong filesystem.
+          docker create --name "$temp" \
             --mount type=volume,source=quellenlot-benchmark-results,target=/archive,readonly \
-            --mount type=bind,source="$output",target=/out \
-            -e ARCHIVE_RUN \
-            ollama/ollama:0.34.0 -lc '
-              set -e
-              test -d "/archive/$ARCHIVE_RUN"
-              cp -a "/archive/$ARCHIVE_RUN/." /out/
-            '
+            --entrypoint /bin/bash ollama/ollama:0.34.0 -lc true >/dev/null
+          docker cp "$temp:/archive/$ARCHIVE_RUN/." "$output/"
 
       - name: Upload diagnostics and available results
         if: always()
