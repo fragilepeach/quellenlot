@@ -42,10 +42,10 @@ class SearchConfig(ContractModel):
 
 
 class WorkflowConfig(BaseModel):
-    """Five distinct local models and one bounded context size."""
+    """One to five distinct local models and one bounded context size."""
 
     model_config = ConfigDict(extra="forbid", strict=True)
-    models: list[ModelConfig] = Field(min_length=5, max_length=5)
+    models: list[ModelConfig] = Field(min_length=1, max_length=5)
     context_length: int = Field(default=8192, ge=4096, le=16384)
     search: SearchConfig | None = None
     check_interests: bool = False
@@ -64,7 +64,7 @@ class WorkflowConfig(BaseModel):
         ids = [item.id for item in self.models]
         names = [item.model for item in self.models]
         if len(set(ids)) != len(ids) or len(set(names)) != len(names):
-            msg = "The five configured model IDs and model names must be distinct."
+            msg = "The configured model IDs and model names must be distinct."
             raise ValueError(msg)
         return self
 

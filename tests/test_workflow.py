@@ -45,6 +45,7 @@ class ReviewWorkflowTests(unittest.IsolatedAsyncioTestCase):
         first_review_indexes: tuple[int, ...] = (1, 0),
         *,
         failed_models: tuple[str, ...] = (),
+        config: WorkflowConfig = _CONFIG,
     ) -> RunReport:
         client = httpx.AsyncClient
 
@@ -129,7 +130,7 @@ class ReviewWorkflowTests(unittest.IsolatedAsyncioTestCase):
             "quellenlot_agents.provider.httpx.AsyncClient",
             new=make_client,
         ):
-            return await run_review(_CASE, _CONFIG)
+            return await run_review(_CASE, config)
 
     async def test_complete_review_accepts_any_order(self) -> None:
         """All findings may be reviewed once in either order."""
@@ -178,3 +179,23 @@ class ReviewWorkflowTests(unittest.IsolatedAsyncioTestCase):
         report = await self._run(failed_models=_MODEL_IDS)
         self.assertEqual(report.status, "failed")
         self.assertEqual(report.reviews, [])
+
+    async def test_single_model_pool_skips_peer_review(self) -> None:
+        """A valid single-model run is partial, without fabricated peer reviews."""
+        config = WorkflowConfig(models=_CONFIG.models[:1])
+        report = await self._run(config=config)
+        self.assertEqual(report.status, "partial")
+        self.assertEqual(len(report.analyses), 1)
+        self.assertEqual(report.analyses[0].status, "succeeded")
+        self.assertEqual(report.reviews, [])
+
+    async def test_two_model_pool_reviews_in_both_directions(self) -> None:
+        """Two successful models independently assess and review each other."""
+        config = WorkflowConfig(models=_CONFIG.models[:2])
+        report = await self._run(config=config)
+        self.assertEqual(report.status, "complete")
+        self.assertEqual(len(report.analyses), 2)
+        self.assertEqual(
+            [(review.reviewer_agent_id, review.reviewed_agent_id) for review in report.reviews],
+            [("model_a", "model_b"), ("model_b", "model_a")],
+        )

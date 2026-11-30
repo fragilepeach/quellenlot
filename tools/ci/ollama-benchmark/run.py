@@ -226,6 +226,7 @@ def record_environment(case: CaseInput, config: WorkflowConfig, repetitions: int
         "context_tokens": config.context_length,
         "repetitions": repetitions,
         "model_order": [model.model for model in config.models],
+        "benchmark_pool": os.environ.get("BENCHMARK_POOL", "pair"),
         "installed_models": tags,
         "ollama_version": httpx.get(f"{API}/version", timeout=10, trust_env=False).json(),
     }
@@ -241,7 +242,30 @@ async def benchmark(repetitions: int) -> int:
     Returns:
         Zero if any model response passed production validation, otherwise one.
     """
-    config = load_config(ROOT.parent / "config.example.toml")
+    full_config = load_config(ROOT.parent / "config.example.toml")
+    pool = os.environ.get("BENCHMARK_POOL", "pair")
+    selected = os.environ.get("BENCHMARK_MODEL", "gemma4:12b")
+    if pool == "single":
+        names = {selected}
+    elif pool == "pair":
+        names = {"gemma4:12b", "ministral-3:14b"}
+    elif pool == "full":
+        names = {model.model for model in full_config.models}
+    else:
+        msg = f"Unknown benchmark pool: {pool}"
+        raise ValueError(msg)
+    config = WorkflowConfig.model_validate(
+        {
+            **full_config.model_dump(),
+            "models": [
+                model.model_dump() for model in full_config.models if model.model in names
+            ],
+        }
+    )
+    missing = names - available_models().keys()
+    if missing:
+        sys.stderr.write(f"Missing selected models: {', '.join(sorted(missing))}\n")
+        return 2
     case = CaseInput.model_validate_json(
         await asyncio.to_thread((ROOT / "tankrabatt.json").read_bytes)
     )

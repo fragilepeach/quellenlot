@@ -530,7 +530,7 @@ async def run_review(
     include_shared_wording: bool = True,
     shared_wording: SharedWordingReport | None = None,
 ) -> RunReport:
-    """Run five independent analyses, then one cross-review per successful model.
+    """Run independent analyses, then cross-review when at least two succeed.
 
     Args:
         case: Claim and snapshots to evaluate.

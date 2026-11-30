@@ -6,7 +6,7 @@ Open [the Tankrabatt demo](web/index.html) to explore the interface without Olla
 
 ## From article to editorial review
 
-**Agenten im Prüfverlauf** highlights the active stage and links to its saved results. Open **Einzelbeiträge** on a stage card to see model attempts, failures, and recorded searches. The stages share a pool of five Ollama models, which run sequentially. Code handles retrieval, quotation matching, and text similarity. [Interface guide](web/README.md#agent-roles)
+**Agenten im Prüfverlauf** highlights the active stage and links to its saved results. Open **Einzelbeiträge** on a stage card to see model attempts, failures, and recorded searches. By default the stages share a pool of five Ollama models, which run sequentially. Code handles retrieval, quotation matching, and text similarity. [Interface guide](web/README.md#agent-roles)
 
 ### 1. Behauptungsanalyse · Extract claims
 
@@ -282,3 +282,5 @@ Quellenlot can run as a private HTTPS editorial workspace behind a Caddy Basic A
 
 
 For persistent self-hosted benchmark runner registration and safe migration, see the [Fedora runner provisioning guide](docs/benchmark.md#permanent-runner-registration-fedora-host).
+
+The [CPU benchmark](docs/benchmark.md#run-the-stages-in-order) supports one selected model, a Gemma/Ministral pair, or the full five-model pool; only selected weights are required.

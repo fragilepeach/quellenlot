@@ -54,7 +54,7 @@ def series(rows: Sequence[Row], metric: Metric) -> Series:
     """
     valid = [row for row in rows if row["status"] == "succeeded"]
     if metric == "status":
-        return Series(float(len(valid)), ())
+        return Series(float(len(valid)) if rows else None, ())
     if metric == "peak_rss_gib":
         ram = [row["peak_rss_gib"] for row in rows]
         return Series(max(ram, default=None), ram)
@@ -160,13 +160,13 @@ def render() -> None:
         ("Peak Ollama RAM", "GiB · highest sampled process RSS across attempts", "peak_rss_gib"),
         (
             "Usable responses",
-            f"Calls passing Quellenlot checks, out of {repeats} planned",
+            f"Calls passing Quellenlot checks, out of {repeats} repetitions",
             "status",
         ),
     )
     parts = [
         '<svg xmlns="http://www.w3.org/2000/svg" width="1340" height="789" viewBox="0 0 1340 789">',
-        "<title>Quellenlot CPU benchmark with the five configured Ollama models</title>",
+        "<title>Quellenlot CPU benchmark with the selected Ollama models</title>",
         '<rect width="1340" height="789" fill="white"/>',
         '<style>text{font-family:"DejaVu Sans",sans-serif;fill:#192235}'
         ".heading{font-size:19px;font-weight:700}.muted{font-size:12px;fill:#475369}"
@@ -191,7 +191,7 @@ def render() -> None:
             '<rect x="130" y="750" width="18" height="10" fill="#6540a4"/>',
             '<text x="155" y="760" class="model">Peer review</text>',
             '<text x="279" y="760" class="muted">Dots show individual requests. '
-            "Dashes mark missing measurements.</text>",
+            "Dashes mark unavailable or unattempted measurements.</text>",
             "</svg>",
         )
     )
