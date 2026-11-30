@@ -146,7 +146,7 @@ class Meter:
                     phase,
                     elapsed,
                     max(rss_samples) / GIB,
-                    "failed",
+                    "unvalidated" if response is not None and response.is_success else "failed",
                     response.status_code if response is not None else None,
                     tokens,
                     tokens * 1e9 / generation_ns
@@ -157,6 +157,7 @@ class Meter:
                     reply.get("done_reason"),
                 )
             )
+            write_json("requests.json", json.dumps([asdict(row) for row in self.rows], indent=2))
             sys.stdout.write(f"{self.repeat}: {model} / {phase} / {elapsed:.1f} s\n")
             sys.stdout.flush()
 
