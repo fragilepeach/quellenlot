@@ -280,3 +280,5 @@ The [Python quality workflow](.github/workflows/python-quality.yml) runs the ful
 
 Quellenlot can run as a private HTTPS editorial workspace behind a Caddy Basic Authentication reverse proxy. Its Python API stays bound to loopback and validates the public Host/Origin pair; saved analyses, private drafts and approvals remain behind authentication. Public publication is a separate explicit export action. [Linux Docker Compose deployment and security notes](deploy/README.md).
 
+
+For persistent self-hosted benchmark runner registration and safe migration, see the [Fedora runner provisioning guide](docs/benchmark.md#permanent-runner-registration-fedora-host).

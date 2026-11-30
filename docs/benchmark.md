@@ -55,3 +55,17 @@ sudo systemctl status docker containerd
 Avoid `sudo docker system prune --volumes` and do not restart Docker while a benchmark is actively executing.
 
 See [GitHub's self-hosted runner troubleshooting](https://docs.github.com/en/actions/how-tos/manage-runners/self-hosted-runners/monitor-and-troubleshoot) and [Docker's volume documentation](https://docs.docker.com/engine/storage/volumes/).
+
+## Permanent runner registration (Fedora host)
+
+The legacy runner containers have been observed to register new randomly named runner identities after restart. The exact legacy entrypoint is not tracked here. Use the host-side [provisioning script](../tools/ci/provision-quellenlot-runner.sh) to replace them one at a time, outside any active benchmark or download. No workflow or registration secret is added to the repository.
+
+1. Confirm that no benchmark/download is running. On the host, check the old containers and retain them for rollback. Clone or update the repository to the revision containing the script.
+2. In repository Settings → Actions → Runners → New self-hosted runner, obtain a fresh Linux x64 registration token. Do not copy it into chat, Git, or shell history.
+3. Run `sudo bash tools/ci/provision-quellenlot-runner.sh 1` and enter the token at the hidden prompt. Verify `quellenlot-persistent-1` is online with labels self-hosted, Linux, X64, docker, quellenlot. Verify Docker access with `sudo docker exec github-runner-quellenlot-persistent-1 docker info --format '{{.ServerVersion}}'`.
+4. Restart the replacement while idle using `sudo docker restart github-runner-quellenlot-persistent-1`. Verify the same GitHub runner ID reconnects and no new registration appears. If successful, stop the corresponding legacy container with `sudo docker stop github-runner-runner-quellenlot-1` and remove its offline registration in GitHub settings. Keep the stopped container until validation is complete.
+5. Repeat for slot 2 (fresh token if required). Run the diagnostic stage again and confirm success before proceeding.
+
+Each runner has a fixed container/name and a separate named volume `quellenlot-runner-state-1` or `quellenlot-runner-state-2` containing runner binaries, work directory and registration credentials. Treat these volumes as secrets; never upload or prune them. The startup command never invokes registration. The host script registers only if no credential or provisioning marker exists; incomplete registration stops for manual investigation. If a valid-looking registration is revoked server-side, do not erase it automatically. Both containers use the same host Docker daemon, so benchmark model/results volumes remain separate and shared; do not delete them. The Docker socket grants host-equivalent privileges; use only a trusted dedicated runner host and never allow untrusted workflow code to run there. This is especially important because the repository is public.
+
+The runner image uses the same official image family as the existing dedicated-runner provisioning. The tag is mutable; validate its compatibility before upgrading. Existing runner volumes retain their installed binaries. This migration requires host access and a fresh registration token; a source commit alone cannot change already-running containers.
