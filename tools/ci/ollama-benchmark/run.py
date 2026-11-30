@@ -157,7 +157,9 @@ class Meter:
                     reply.get("done_reason"),
                 )
             )
-            write_json("requests.json", json_module.dumps([asdict(row) for row in self.rows], indent=2))
+            write_json(
+                "requests.json", json_module.dumps([asdict(row) for row in self.rows], indent=2)
+            )
             sys.stdout.write(f"{self.repeat}: {model} / {phase} / {elapsed:.1f} s\n")
             sys.stdout.flush()
 
@@ -281,7 +283,9 @@ async def benchmark(repetitions: int) -> int:
             (OUTPUT / f"review-{repeat}.json").write_text(
                 report.model_dump_json(indent=2) + "\n", encoding="utf-8"
             )
-            write_json("requests.json", json_module.dumps([asdict(row) for row in meter.rows], indent=2))
+            write_json(
+                "requests.json", json_module.dumps([asdict(row) for row in meter.rows], indent=2)
+            )
             write_json(
                 "workflow.json",
                 json_module.dumps(
