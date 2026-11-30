@@ -47,7 +47,7 @@ concurrency:
 jobs:
   benchmark:
     runs-on: [self-hosted, linux, docker, x64]
-    timeout-minutes: 210
+    timeout-minutes: ${{ inputs.stage == 'download' && 270 || 210 }}
     env:
       STAGE: ${{ inputs.stage }}
       BENCHMARK_MODEL: ${{ inputs.model }}
@@ -171,7 +171,7 @@ jobs:
             # Interrupted pulls retain partial model blobs in the permanent named volume.
             docker exec "$container" bash -lc '
               set -euo pipefail
-              timeout --signal=INT --kill-after=30s 55m ollama pull "$BENCHMARK_MODEL" \
+              timeout --signal=INT --kill-after=30s 240m ollama pull "$BENCHMARK_MODEL" \
                 2>&1 | tee "/archive/$RUN_KEY/pull.log"
               ollama show "$BENCHMARK_MODEL" > "/archive/$RUN_KEY/model.txt"
             '
