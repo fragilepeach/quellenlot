@@ -219,9 +219,9 @@ jobs:
           trap 'docker rm -f "$temp" >/dev/null 2>&1 || true' EXIT
           # docker cp works even when the runner itself is containerized: a
           # host bind mount of RUNNER_TEMP would refer to the wrong filesystem.
-          docker create --name "$temp" \
+          docker run -d --name "$temp" \
             --mount type=volume,source=quellenlot-benchmark-results,target=/archive,readonly \
-            --entrypoint /bin/bash ollama/ollama:0.34.0 -lc true >/dev/null
+            --entrypoint /bin/bash ollama/ollama:0.34.0 -lc 'sleep 300' >/dev/null
           docker cp "$temp:/archive/$ARCHIVE_RUN/." "$output/"
 
       - name: Upload diagnostics and available results
