@@ -1,7 +1,7 @@
 """Measure Quellenlot's serial claim review against a dedicated CPU-only Ollama server."""
 
 import asyncio
-import json
+import json as json_module
 import os
 import platform
 import statistics
@@ -157,7 +157,7 @@ class Meter:
                     reply.get("done_reason"),
                 )
             )
-            write_json("requests.json", json.dumps([asdict(row) for row in self.rows], indent=2))
+            write_json("requests.json", json_module.dumps([asdict(row) for row in self.rows], indent=2))
             sys.stdout.write(f"{self.repeat}: {model} / {phase} / {elapsed:.1f} s\n")
             sys.stdout.flush()
 
@@ -227,7 +227,7 @@ def record_environment(case: CaseInput, config: WorkflowConfig, repetitions: int
         "installed_models": tags,
         "ollama_version": httpx.get(f"{API}/version", timeout=10, trust_env=False).json(),
     }
-    write_json("environment.json", json.dumps(metadata, indent=2))
+    write_json("environment.json", json_module.dumps(metadata, indent=2))
 
 
 async def benchmark(repetitions: int) -> int:
@@ -281,10 +281,10 @@ async def benchmark(repetitions: int) -> int:
             (OUTPUT / f"review-{repeat}.json").write_text(
                 report.model_dump_json(indent=2) + "\n", encoding="utf-8"
             )
-            write_json("requests.json", json.dumps([asdict(row) for row in meter.rows], indent=2))
+            write_json("requests.json", json_module.dumps([asdict(row) for row in meter.rows], indent=2))
             write_json(
                 "workflow.json",
-                json.dumps(
+                json_module.dumps(
                     {"wall_s": durations, "median_wall_s": statistics.median(durations)}, indent=2
                 ),
             )
